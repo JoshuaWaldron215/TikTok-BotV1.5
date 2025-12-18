@@ -1,5 +1,5 @@
 import { Client, GatewayIntentBits, Message, TextChannel, EmbedBuilder } from "discord.js";
-import cron from "node-cron";
+import cron, { ScheduledTask } from "node-cron";
 import { storage } from "./storage";
 import { 
   extractSoundIdFromUrl, 
@@ -11,9 +11,11 @@ import {
 
 const MAX_LEADS_PER_RUN = 7;
 const DELAY_BETWEEN_POSTS_MS = 1000;
+const HIGH_PRIORITY_THRESHOLD = 15;
 
 let discordClient: Client | null = null;
 let leadsChannelId: string | null = null;
+let currentCronJob: ScheduledTask | null = null;
 
 function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -25,20 +27,29 @@ async function getPostedCreators(): Promise<Set<string>> {
 }
 
 function createLeadEmbed(lead: QualifiedLead): EmbedBuilder {
-  return new EmbedBuilder()
-    .setColor(0x00D4AA)
-    .setTitle(`@${lead.username}`)
+  const isHighPriority = lead.engagementRate >= HIGH_PRIORITY_THRESHOLD;
+  const color = isHighPriority ? 0xFFD700 : 0x00D4AA;
+  
+  const embed = new EmbedBuilder()
+    .setColor(color)
+    .setTitle(`${isHighPriority ? "[HIGH PRIORITY] " : ""}@${lead.username}`)
     .setURL(lead.profileUrl)
     .addFields(
       { name: "Profile", value: `[View Profile](${lead.profileUrl})`, inline: true },
       { name: "Followers", value: formatNumber(lead.followerCount), inline: true },
-      { name: "Engagement", value: `${lead.engagementRate.toFixed(1)}%`, inline: true },
+      { name: "Engagement", value: `${lead.engagementRate.toFixed(1)}%${isHighPriority ? " (HIGH)" : ""}`, inline: true },
       { name: "Video Views", value: formatNumber(lead.videoViews), inline: true },
       { name: "Video Likes", value: formatNumber(lead.videoLikes), inline: true },
       { name: "Sound", value: lead.soundName.substring(0, 50), inline: true },
       { name: "Video Link", value: `[Watch Video](${lead.videoUrl})`, inline: false },
     )
     .setTimestamp();
+
+  if (isHighPriority) {
+    embed.setDescription("This creator has exceptional engagement (>15%) - consider prioritizing outreach!");
+  }
+
+  return embed;
 }
 
 async function postLeadsToDiscord(leads: QualifiedLead[], soundId: number): Promise<number> {
@@ -298,6 +309,153 @@ async function handleRemoveSound(message: Message, args: string[]): Promise<void
   }
 }
 
+async function handleStats(message: Message): Promise<void> {
+  const now = new Date();
+  const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  
+  const allLeads = await storage.getAllLeads();
+  const dailyLeads = await storage.getLeadsSince(oneDayAgo);
+  const weeklyLeads = await storage.getLeadsSince(oneWeekAgo);
+  
+  const activeSounds = await storage.getActiveSounds();
+  
+  const highPriorityDaily = dailyLeads.filter(l => parseFloat(l.engagementRate || "0") >= HIGH_PRIORITY_THRESHOLD);
+  const highPriorityWeekly = weeklyLeads.filter(l => parseFloat(l.engagementRate || "0") >= HIGH_PRIORITY_THRESHOLD);
+  
+  const avgEngagementWeekly = weeklyLeads.length > 0 
+    ? weeklyLeads.reduce((sum, l) => sum + parseFloat(l.engagementRate || "0"), 0) / weeklyLeads.length 
+    : 0;
+
+  const embed = new EmbedBuilder()
+    .setColor(0x5865F2)
+    .setTitle("Lead Generation Statistics")
+    .addFields(
+      { name: "Last 24 Hours", value: `${dailyLeads.length} leads (${highPriorityDaily.length} high-priority)`, inline: true },
+      { name: "Last 7 Days", value: `${weeklyLeads.length} leads (${highPriorityWeekly.length} high-priority)`, inline: true },
+      { name: "All Time", value: `${allLeads.length} leads total`, inline: true },
+      { name: "Active Sounds", value: `${activeSounds.length} sounds being tracked`, inline: true },
+      { name: "Avg Engagement (7d)", value: `${avgEngagementWeekly.toFixed(1)}%`, inline: true },
+      { name: "High Priority Rate", value: weeklyLeads.length > 0 ? `${((highPriorityWeekly.length / weeklyLeads.length) * 100).toFixed(1)}%` : "N/A", inline: true },
+    )
+    .setTimestamp();
+
+  await message.reply({ embeds: [embed] });
+}
+
+async function handleTopSounds(message: Message): Promise<void> {
+  const soundStats = await storage.getLeadsCountBySound();
+  
+  if (soundStats.length === 0) {
+    await message.reply("No leads have been generated yet. Add sounds and wait for scraping to find leads!");
+    return;
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(0x5865F2)
+    .setTitle("Top Performing Sounds")
+    .setDescription(
+      soundStats.slice(0, 10).map((stat, index) => 
+        `**${index + 1}.** ${stat.soundName || "Unknown Sound"}\n` +
+        `Leads: ${stat.count} | Avg Engagement: ${stat.avgEngagement.toFixed(1)}%`
+      ).join("\n\n")
+    )
+    .setFooter({ text: `${soundStats.length} sound(s) have generated leads` })
+    .setTimestamp();
+
+  await message.reply({ embeds: [embed] });
+}
+
+async function handleSchedule(message: Message, args: string[]): Promise<void> {
+  if (args.length === 0) {
+    const currentSchedule = await storage.getSetting("cron_schedule") || "0 9,21 * * *";
+    await message.reply(
+      `**Current Schedule:** \`${currentSchedule}\`\n\n` +
+      `**Usage:** \`!schedule <cron_expression>\`\n` +
+      `**Examples:**\n` +
+      `- \`!schedule 0 9,21 * * *\` - 9 AM and 9 PM daily (default)\n` +
+      `- \`!schedule 0 */6 * * *\` - Every 6 hours\n` +
+      `- \`!schedule 0 12 * * *\` - Once at noon daily\n\n` +
+      `Note: Changes take effect on the next bot restart.`
+    );
+    return;
+  }
+
+  const cronExpression = args.join(" ");
+  
+  if (!cron.validate(cronExpression)) {
+    await message.reply("Invalid cron expression. Please provide a valid cron schedule.");
+    return;
+  }
+
+  await storage.setSetting("cron_schedule", cronExpression);
+  
+  if (currentCronJob) {
+    currentCronJob.stop();
+  }
+  
+  currentCronJob = cron.schedule(cronExpression, () => {
+    console.log(`Running scheduled scrape (custom schedule: ${cronExpression})...`);
+    runAutoScrape();
+  });
+  
+  await message.reply(`Schedule updated to: \`${cronExpression}\`\nThe new schedule is now active.`);
+}
+
+async function handleExport(message: Message, args: string[]): Promise<void> {
+  const period = args[0]?.toLowerCase() || "all";
+  let leads;
+  let periodLabel;
+
+  const now = new Date();
+  
+  switch (period) {
+    case "day":
+    case "daily":
+      leads = await storage.getLeadsSince(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+      periodLabel = "Last 24 hours";
+      break;
+    case "week":
+    case "weekly":
+      leads = await storage.getLeadsSince(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000));
+      periodLabel = "Last 7 days";
+      break;
+    case "month":
+    case "monthly":
+      leads = await storage.getLeadsSince(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000));
+      periodLabel = "Last 30 days";
+      break;
+    default:
+      leads = await storage.getAllLeads();
+      periodLabel = "All time";
+  }
+
+  if (leads.length === 0) {
+    await message.reply(`No leads found for ${periodLabel.toLowerCase()}.`);
+    return;
+  }
+
+  const csvHeader = "Username,Profile URL,Followers,Views,Likes,Engagement %,Video URL,Posted At";
+  const csvRows = leads.map(lead => 
+    `${lead.username},${lead.profileUrl},${lead.followerCount || 0},${lead.videoViews || 0},${lead.videoLikes || 0},${lead.engagementRate || "0"},${lead.videoUrl || ""},${lead.postedAt?.toISOString() || ""}`
+  );
+  const csvContent = [csvHeader, ...csvRows].join("\n");
+
+  if (csvContent.length < 1900) {
+    await message.reply(`**Lead Export - ${periodLabel} (${leads.length} leads)**\n\`\`\`csv\n${csvContent}\n\`\`\``);
+  } else {
+    const summary = leads.slice(0, 20).map(l => 
+      `@${l.username} | ${l.engagementRate}% | ${formatNumber(l.videoViews || 0)} views`
+    ).join("\n");
+    
+    await message.reply(
+      `**Lead Export - ${periodLabel} (${leads.length} leads)**\n\n` +
+      `Top 20 leads:\n\`\`\`\n${summary}\n\`\`\`\n` +
+      `*Full export has ${leads.length} leads. Contact admin for full CSV export.*`
+    );
+  }
+}
+
 export async function startDiscordBot(): Promise<void> {
   const token = process.env.DISCORD_BOT_TOKEN;
   const channelId = process.env.DISCORD_CHANNEL_ID;
@@ -322,15 +480,17 @@ export async function startDiscordBot(): Promise<void> {
     ],
   });
 
-  discordClient.on("ready", () => {
+  discordClient.on("ready", async () => {
     console.log(`Discord bot logged in as ${discordClient?.user?.tag}`);
     
-    cron.schedule("0 9,21 * * *", () => {
-      console.log("Running scheduled scrape (9 AM / 9 PM)...");
+    const savedSchedule = await storage.getSetting("cron_schedule") || "0 9,21 * * *";
+    
+    currentCronJob = cron.schedule(savedSchedule, () => {
+      console.log(`Running scheduled scrape (${savedSchedule})...`);
       runAutoScrape();
     });
     
-    console.log("Scheduled auto-scrape for 9 AM and 9 PM daily");
+    console.log(`Scheduled auto-scrape with: ${savedSchedule}`);
   });
 
   discordClient.on("messageCreate", async (message: Message) => {
@@ -350,17 +510,36 @@ export async function startDiscordBot(): Promise<void> {
       case "removesound":
         await handleRemoveSound(message, args);
         break;
+      case "stats":
+        await handleStats(message);
+        break;
+      case "topsounds":
+        await handleTopSounds(message);
+        break;
+      case "schedule":
+        await handleSchedule(message, args);
+        break;
+      case "export":
+        await handleExport(message, args);
+        break;
       case "help":
         const helpEmbed = new EmbedBuilder()
           .setColor(0x5865F2)
           .setTitle("TikTok Lead Bot Commands")
           .addFields(
-            { name: "!addsound <url>", value: "Add a TikTok sound to track and immediately scrape for creators" },
-            { name: "!listsounds", value: "List all active sounds being tracked" },
-            { name: "!removesound <id or url>", value: "Stop tracking a sound (marks as inactive)" },
-            { name: "!help", value: "Show this help message" },
+            { name: "Sound Management", value: "---", inline: false },
+            { name: "!addsound <url>", value: "Add a TikTok sound to track and immediately scrape for creators", inline: false },
+            { name: "!listsounds", value: "List all active sounds being tracked", inline: false },
+            { name: "!removesound <id or url>", value: "Stop tracking a sound (marks as inactive)", inline: false },
+            { name: "Analytics", value: "---", inline: false },
+            { name: "!stats", value: "Show daily/weekly lead generation metrics", inline: false },
+            { name: "!topsounds", value: "Show best-performing sounds by lead count", inline: false },
+            { name: "!export [day|week|month|all]", value: "Export lead history", inline: false },
+            { name: "Configuration", value: "---", inline: false },
+            { name: "!schedule [cron]", value: "View or set the auto-scrape schedule", inline: false },
+            { name: "!help", value: "Show this help message", inline: false },
           )
-          .setFooter({ text: "Auto-scrapes run at 9 AM and 9 PM daily" });
+          .setFooter({ text: "High-priority leads (>15% engagement) are highlighted in gold" });
         await message.reply({ embeds: [helpEmbed] });
         break;
     }

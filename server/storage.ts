@@ -1,6 +1,6 @@
-import { sounds, leads, type Sound, type InsertSound, type Lead, type InsertLead } from "@shared/schema";
+import { sounds, leads, botSettings, type Sound, type InsertSound, type Lead, type InsertLead, type BotSetting, type InsertBotSetting } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, desc, gte, sql, count } from "drizzle-orm";
 
 export interface IStorage {
   addSound(sound: InsertSound): Promise<Sound>;
@@ -18,6 +18,11 @@ export interface IStorage {
   getLeadsBySound(soundId: number): Promise<Lead[]>;
   getAllLeads(): Promise<Lead[]>;
   isCreatorAlreadyPosted(username: string): Promise<boolean>;
+  getLeadsSince(since: Date): Promise<Lead[]>;
+  getLeadsCountBySound(): Promise<Array<{ soundId: number; soundName: string | null; count: number; avgEngagement: number }>>;
+  
+  getSetting(key: string): Promise<string | undefined>;
+  setSetting(key: string, value: string): Promise<BotSetting>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -124,6 +129,59 @@ export class DatabaseStorage implements IStorage {
   async isCreatorAlreadyPosted(username: string): Promise<boolean> {
     const lead = await this.getLeadByUsername(username);
     return !!lead;
+  }
+
+  async getLeadsSince(since: Date): Promise<Lead[]> {
+    return await db
+      .select()
+      .from(leads)
+      .where(gte(leads.postedAt, since))
+      .orderBy(desc(leads.postedAt));
+  }
+
+  async getLeadsCountBySound(): Promise<Array<{ soundId: number; soundName: string | null; count: number; avgEngagement: number }>> {
+    const results = await db
+      .select({
+        soundId: leads.soundId,
+        soundName: sounds.soundName,
+        count: count(leads.id),
+        avgEngagement: sql<number>`COALESCE(AVG(CAST(${leads.engagementRate} AS DECIMAL)), 0)`,
+      })
+      .from(leads)
+      .leftJoin(sounds, eq(leads.soundId, sounds.id))
+      .groupBy(leads.soundId, sounds.soundName)
+      .orderBy(desc(count(leads.id)));
+    
+    return results.map(r => ({
+      soundId: r.soundId,
+      soundName: r.soundName,
+      count: Number(r.count),
+      avgEngagement: Number(r.avgEngagement),
+    }));
+  }
+
+  async getSetting(key: string): Promise<string | undefined> {
+    const [setting] = await db.select().from(botSettings).where(eq(botSettings.key, key));
+    return setting?.value;
+  }
+
+  async setSetting(key: string, value: string): Promise<BotSetting> {
+    const existing = await db.select().from(botSettings).where(eq(botSettings.key, key));
+    
+    if (existing.length > 0) {
+      const [updated] = await db
+        .update(botSettings)
+        .set({ value, updatedAt: new Date() })
+        .where(eq(botSettings.key, key))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db
+        .insert(botSettings)
+        .values({ key, value })
+        .returning();
+      return created;
+    }
   }
 }
 

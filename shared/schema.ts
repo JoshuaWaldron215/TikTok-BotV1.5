@@ -37,6 +37,13 @@ export const leadsRelations = relations(leads, ({ one }) => ({
   }),
 }));
 
+export const botSettings = pgTable("bot_settings", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const insertSoundSchema = createInsertSchema(sounds).omit({
   id: true,
   createdAt: true,
@@ -47,7 +54,14 @@ export const insertLeadSchema = createInsertSchema(leads).omit({
   postedAt: true,
 });
 
+export const insertBotSettingSchema = createInsertSchema(botSettings).omit({
+  id: true,
+  updatedAt: true,
+});
+
 export type InsertSound = z.infer<typeof insertSoundSchema>;
 export type Sound = typeof sounds.$inferSelect;
 export type InsertLead = z.infer<typeof insertLeadSchema>;
 export type Lead = typeof leads.$inferSelect;
+export type InsertBotSetting = z.infer<typeof insertBotSettingSchema>;
+export type BotSetting = typeof botSettings.$inferSelect;
