@@ -86,7 +86,7 @@ export async function scrapeVideosBySound(soundUrl: string): Promise<TikTokVideo
     });
 
     const { items } = await client.dataset(run.defaultDatasetId).listItems();
-    return items as TikTokVideo[];
+    return items as unknown as TikTokVideo[];
   } catch (error) {
     console.error("Error scraping TikTok videos:", error);
     return [];
