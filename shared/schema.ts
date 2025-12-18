@@ -1,18 +1,53 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, boolean, timestamp, integer, serial } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+import { relations } from "drizzle-orm";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const sounds = pgTable("sounds", {
+  id: serial("id").primaryKey(),
+  soundId: text("sound_id").notNull().unique(),
+  soundUrl: text("sound_url").notNull(),
+  soundName: text("sound_name"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const soundsRelations = relations(sounds, ({ many }) => ({
+  leads: many(leads),
+}));
+
+export const leads = pgTable("leads", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull(),
+  profileUrl: text("profile_url").notNull(),
+  soundId: integer("sound_id").notNull().references(() => sounds.id),
+  followerCount: integer("follower_count"),
+  videoViews: integer("video_views"),
+  videoLikes: integer("video_likes"),
+  engagementRate: text("engagement_rate"),
+  videoUrl: text("video_url"),
+  postedAt: timestamp("posted_at").notNull().defaultNow(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const leadsRelations = relations(leads, ({ one }) => ({
+  sound: one(sounds, {
+    fields: [leads.soundId],
+    references: [sounds.id],
+  }),
+}));
+
+export const insertSoundSchema = createInsertSchema(sounds).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertLeadSchema = createInsertSchema(leads).omit({
+  id: true,
+  postedAt: true,
+});
+
+export type InsertSound = z.infer<typeof insertSoundSchema>;
+export type Sound = typeof sounds.$inferSelect;
+export type InsertLead = z.infer<typeof insertLeadSchema>;
+export type Lead = typeof leads.$inferSelect;

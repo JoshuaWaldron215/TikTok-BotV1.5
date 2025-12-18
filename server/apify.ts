@@ -1,0 +1,160 @@
+import { ApifyClient } from "apify-client";
+
+export interface TikTokVideo {
+  id: string;
+  text: string;
+  createTime: number;
+  authorMeta: {
+    id: string;
+    name: string;
+    nickName: string;
+    verified: boolean;
+    signature: string;
+    avatar: string;
+    fans: number;
+    following: number;
+    heart: number;
+    video: number;
+  };
+  musicMeta: {
+    musicId: string;
+    musicName: string;
+    musicAuthor: string;
+    musicOriginal: boolean;
+    playUrl: string;
+  };
+  webVideoUrl: string;
+  videoMeta: {
+    height: number;
+    width: number;
+    duration: number;
+  };
+  diggCount: number;
+  shareCount: number;
+  playCount: number;
+  commentCount: number;
+}
+
+export interface QualifiedLead {
+  username: string;
+  profileUrl: string;
+  followerCount: number;
+  videoViews: number;
+  videoLikes: number;
+  engagementRate: number;
+  videoUrl: string;
+  soundName: string;
+  soundUrl: string;
+}
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_FOLLOWERS = 150000;
+const MIN_VIEWS = 100000;
+const MIN_ENGAGEMENT_RATE = 8;
+
+export function extractSoundIdFromUrl(url: string): string | null {
+  const patterns = [
+    /music\/[^-]+-(\d+)/,
+    /sound\/(\d+)/,
+    /music\/(\d+)/,
+  ];
+
+  for (const pattern of patterns) {
+    const match = url.match(pattern);
+    if (match) {
+      return match[1];
+    }
+  }
+
+  return null;
+}
+
+export async function scrapeVideosBySound(soundUrl: string): Promise<TikTokVideo[]> {
+  const apiToken = process.env.APIFY_API_TOKEN;
+  
+  if (!apiToken) {
+    console.error("APIFY_API_TOKEN is not set");
+    return [];
+  }
+
+  const client = new ApifyClient({ token: apiToken });
+
+  try {
+    const run = await client.actor("clockworks/tiktok-sound-scraper").call({
+      soundUrls: [soundUrl],
+      maxVideos: 50,
+    });
+
+    const { items } = await client.dataset(run.defaultDatasetId).listItems();
+    return items as TikTokVideo[];
+  } catch (error) {
+    console.error("Error scraping TikTok videos:", error);
+    return [];
+  }
+}
+
+export function filterAndRankLeads(
+  videos: TikTokVideo[],
+  soundName: string,
+  soundUrl: string,
+  postedCreators: Set<string>
+): QualifiedLead[] {
+  const sevenDaysAgo = Date.now() - SEVEN_DAYS_MS;
+  const qualifiedLeads: QualifiedLead[] = [];
+
+  for (const video of videos) {
+    const videoTimestamp = video.createTime * 1000;
+    
+    if (videoTimestamp < sevenDaysAgo) {
+      continue;
+    }
+
+    const followerCount = video.authorMeta?.fans || 0;
+    const videoViews = video.playCount || 0;
+    const videoLikes = video.diggCount || 0;
+    const engagementRate = videoViews > 0 ? (videoLikes / videoViews) * 100 : 0;
+    const username = video.authorMeta?.name || "";
+
+    if (postedCreators.has(username)) {
+      continue;
+    }
+
+    if (followerCount >= MAX_FOLLOWERS) {
+      continue;
+    }
+
+    if (videoViews < MIN_VIEWS) {
+      continue;
+    }
+
+    if (engagementRate < MIN_ENGAGEMENT_RATE) {
+      continue;
+    }
+
+    qualifiedLeads.push({
+      username,
+      profileUrl: `https://www.tiktok.com/@${username}`,
+      followerCount,
+      videoViews,
+      videoLikes,
+      engagementRate,
+      videoUrl: video.webVideoUrl || `https://www.tiktok.com/@${username}/video/${video.id}`,
+      soundName: soundName || video.musicMeta?.musicName || "Unknown Sound",
+      soundUrl,
+    });
+  }
+
+  qualifiedLeads.sort((a, b) => b.engagementRate - a.engagementRate);
+
+  return qualifiedLeads;
+}
+
+export function formatNumber(num: number): string {
+  if (num >= 1000000) {
+    return (num / 1000000).toFixed(1) + "M";
+  }
+  if (num >= 1000) {
+    return (num / 1000).toFixed(1) + "K";
+  }
+  return num.toLocaleString();
+}
