@@ -1,0 +1,136 @@
+Build a lightweight Discord bot for TikTok creator discovery.
+
+IMPORTANT:
+- NO web UI
+- This is a pure Discord bot that runs in the background
+- Keep the implementation simple and readable
+- This is an internal ops tool, not a public SaaS
+- Prioritize accuracy and signal over volume
+
+## PURPOSE
+The bot helps an agency find potential TikTok creators to reach out to.
+Humans decide which TikTok sounds to track.
+The bot scales discovery by finding high-performing creators using those sounds
+and posting qualified leads to a Discord channel.
+
+## CORE CONCEPT
+- Humans add TikTok sounds manually
+- The bot never guesses or auto-discovers sounds
+- The bot only works with sounds that were explicitly added
+- Automation reuses those approved sounds to generate leads consistently
+
+---
+
+## TECH STACK
+- Node.js (TypeScript preferred)
+- PostgreSQL database
+- Apify API for TikTok data
+- discord.js for the Discord bot
+
+---
+
+## DATABASE REQUIREMENTS
+
+### sounds table
+- id
+- sound_id (extracted from TikTok sound URL)
+- sound_url
+- active (boolean)
+- created_at
+
+### leads table
+- id
+- username
+- profile_url
+- sound_id
+- posted_at
+
+Use `active = false` instead of deleting sounds.
+
+---
+
+## DISCORD COMMANDS
+
+### !addsound <tiktok_sound_url>
+- Extract the sound ID from the URL
+- Save the sound to the database (active = true)
+- Immediately scrape creators using that sound
+- Post the TOP 5-7 qualified leads to the leads channel
+
+### !listsounds
+- List all active sounds with IDs
+
+### !removesound <sound_id OR sound_url>
+- Mark the sound as inactive (active = false)
+- Auto mode should skip inactive sounds
+
+---
+
+## SCRAPING LOGIC
+
+For a given sound:
+- Fetch recent TikTok videos using that sound
+- Only consider videos from the last 7 days
+- Extract creator + video metrics
+
+---
+
+## LEAD FILTERS (STRICT)
+
+Only qualify creators where:
+- Creator follower count < 150,000
+- Video views >= 100,000
+- Engagement rate (likes / views) >= 8%
+- Video posted within the last 7 days
+
+---
+
+## LEAD SELECTION RULES
+
+- Rank candidates by engagement rate (descending)
+- Skip creators that have already been posted before
+- Post a maximum of 5-7 leads per run
+- If fewer than 5 qualify, post fewer (never lower thresholds)
+
+---
+
+## DISCORD OUTPUT (LEAD CARD)
+
+Post to a single Discord channel in a clean, readable format including:
+- Creator username + profile link
+- Follower count
+- Video views and likes
+- Engagement percentage
+- Sound name
+- Video link
+
+---
+
+## RATE LIMITS
+- Wait 1 second between posting each lead card to Discord
+- This prevents Discord rate limiting and keeps the channel readable
+
+---
+
+## AUTOMATION
+
+- Auto-run scraping 2 times per day
+- Auto mode loops through ALL active sounds
+- Collect all qualified creators across sounds
+- Deduplicate creators
+- Rank globally
+- Post TOP 5-7 TOTAL leads per run (mixed across sounds)
+
+---
+
+## APIFY
+
+- Use clockworks/tiktok-sound-scraper actor
+- Assume Apify handles TikTok access and stability
+
+---
+
+## REQUIRED SECRETS
+- APIFY_API_TOKEN
+- DISCORD_BOT_TOKEN
+- DISCORD_CHANNEL_ID
