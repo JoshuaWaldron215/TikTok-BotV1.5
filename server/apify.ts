@@ -53,17 +53,27 @@ const MIN_VIEWS = 100000;
 const MIN_ENGAGEMENT_RATE = 8;
 
 export function extractSoundIdFromUrl(url: string): string | null {
+  // Remove query parameters first
+  const cleanUrl = url.split('?')[0];
+  
   const patterns = [
-    /music\/[^-]+-(\d+)/,
-    /sound\/(\d+)/,
-    /music\/(\d+)/,
+    /music\/[^\/]+-(\d+)$/,      // music/name-1234567890
+    /music\/(\d+)$/,              // music/1234567890
+    /sound\/(\d+)/,               // sound/1234567890
+    /-(\d{10,})(?:\?|$)/,         // fallback: find long number at end
   ];
 
   for (const pattern of patterns) {
-    const match = url.match(pattern);
+    const match = cleanUrl.match(pattern);
     if (match) {
       return match[1];
     }
+  }
+  
+  // Last resort: find any 10+ digit number in the URL
+  const numberMatch = url.match(/(\d{10,})/);
+  if (numberMatch) {
+    return numberMatch[1];
   }
 
   return null;
