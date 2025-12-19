@@ -50,7 +50,7 @@ export interface QualifiedLead {
 const MAX_VIDEO_AGE_MS = 14 * 24 * 60 * 60 * 1000;  // 14 days
 const MAX_FOLLOWERS = 200000;    // Was 150k - loosened to find more leads
 const MIN_VIEWS = 25000;          // Was 100k - lowered significantly
-const MIN_ENGAGEMENT_RATE = 3;    // Was 8% - more realistic for TikTok
+const MIN_ENGAGEMENT_RATE = 4;    // Minimum 4% engagement
 
 // Male-coded bio keywords - skip if any match
 const MALE_BIO_KEYWORDS = [
