@@ -9,7 +9,7 @@ import {
   type QualifiedLead 
 } from "./apify";
 
-const MAX_LEADS_PER_RUN = 7;
+const MAX_LEADS_PER_SOUND = 2;  // Top 2 leads per sound for variety
 const DELAY_BETWEEN_POSTS_MS = 1000;
 const HIGH_PRIORITY_THRESHOLD = 15;
 
@@ -195,10 +195,13 @@ async function runAutoScrape(): Promise<void> {
       const soundName = sound.soundName || videos[0]?.musicMeta?.musicName || "Unknown Sound";
       const qualifiedLeads = filterAndRankLeads(videos, soundName, sound.soundUrl, postedCreators);
       
+      // Take top 2 leads per sound for variety across sounds
+      let soundLeadCount = 0;
       for (const lead of qualifiedLeads) {
-        if (!postedCreators.has(lead.username)) {
+        if (!postedCreators.has(lead.username) && soundLeadCount < MAX_LEADS_PER_SOUND) {
           allQualifiedLeads.push({ ...lead, dbSoundId: sound.id });
           postedCreators.add(lead.username);
+          soundLeadCount++;
         }
       }
       
@@ -208,8 +211,9 @@ async function runAutoScrape(): Promise<void> {
     }
   }
 
+  // All leads already limited to top 2 per sound, just sort for posting order
   allQualifiedLeads.sort((a, b) => b.engagementRate - a.engagementRate);
-  const leadsToPost = allQualifiedLeads.slice(0, MAX_LEADS_PER_RUN);
+  const leadsToPost = allQualifiedLeads;
 
   if (leadsToPost.length === 0) {
     await channel.send("Auto-scrape complete. No new qualified leads found.");
