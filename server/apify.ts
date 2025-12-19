@@ -47,10 +47,10 @@ export interface QualifiedLead {
   soundUrl: string;
 }
 
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_VIDEO_AGE_MS = 30 * 24 * 60 * 60 * 1000;  // 30 days - was 7 days
 const MAX_FOLLOWERS = 200000;    // Was 150k - loosened to find more leads
-const MIN_VIEWS = 50000;          // Was 100k - lowered to catch emerging creators
-const MIN_ENGAGEMENT_RATE = 5;    // Was 8% - more realistic for TikTok
+const MIN_VIEWS = 25000;          // Was 100k - lowered significantly
+const MIN_ENGAGEMENT_RATE = 3;    // Was 8% - more realistic for TikTok
 
 export function extractSoundIdFromUrl(url: string): string | null {
   // Remove query parameters first
@@ -109,13 +109,13 @@ export function filterAndRankLeads(
   soundUrl: string,
   postedCreators: Set<string>
 ): QualifiedLead[] {
-  const sevenDaysAgo = Date.now() - SEVEN_DAYS_MS;
+  const maxAgeDate = Date.now() - MAX_VIDEO_AGE_MS;
   const qualifiedLeads: QualifiedLead[] = [];
 
   for (const video of videos) {
     const videoTimestamp = video.createTime * 1000;
     
-    if (videoTimestamp < sevenDaysAgo) {
+    if (videoTimestamp < maxAgeDate) {
       continue;
     }
 
