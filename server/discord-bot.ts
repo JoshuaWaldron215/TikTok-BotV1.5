@@ -100,27 +100,27 @@ async function processSoundUrl(soundUrl: string, message?: Message): Promise<{ s
   }
 
   const existingSound = await storage.getSoundBySoundId(soundId);
-  if (existingSound && existingSound.active) {
-    return { success: false, message: "This sound is already being tracked!" };
-  }
-
   let sound;
+  let isRescrape = false;
   
-  if (existingSound && !existingSound.active) {
+  if (existingSound && existingSound.active) {
+    sound = existingSound;
+    isRescrape = true;
+    if (message) {
+      await message.reply(`Re-scraping sound for new creators...`);
+    }
+  } else if (existingSound && !existingSound.active) {
     sound = await storage.reactivateSoundBySoundId(soundId, soundUrl);
-    
     if (message) {
       await message.reply(`Sound reactivated! Scraping for creators...`);
     }
-  } else if (!existingSound) {
+  } else {
     sound = await storage.addSound({
       soundId,
       soundUrl,
       soundName: null,
       active: true,
     });
-  } else {
-    sound = existingSound;
   }
 
   if (!sound) {
@@ -147,7 +147,8 @@ async function processSoundUrl(soundUrl: string, message?: Message): Promise<{ s
   const leadsToPost = qualifiedLeads.slice(0, MAX_LEADS_PER_RUN);
 
   if (leadsToPost.length === 0) {
-    return { success: true, message: `Sound added! Found ${videos.length} videos but none qualified (need <150K followers, >=100K views, >=8% engagement, posted within 7 days).` };
+    const action = isRescrape ? "Re-scraped" : "Sound added";
+    return { success: true, message: `${action}! Found ${videos.length} videos but none qualified (need <200K followers, >=50K views, >=5% engagement, posted within 7 days).` };
   }
 
   const postedCount = await postLeadsToDiscord(leadsToPost, sound.id);

@@ -48,9 +48,9 @@ export interface QualifiedLead {
 }
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_FOLLOWERS = 150000;
-const MIN_VIEWS = 100000;
-const MIN_ENGAGEMENT_RATE = 8;
+const MAX_FOLLOWERS = 200000;    // Was 150k - loosened to find more leads
+const MIN_VIEWS = 50000;          // Was 100k - lowered to catch emerging creators
+const MIN_ENGAGEMENT_RATE = 5;    // Was 8% - more realistic for TikTok
 
 export function extractSoundIdFromUrl(url: string): string | null {
   // Remove query parameters first
