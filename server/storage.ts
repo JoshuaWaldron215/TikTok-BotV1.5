@@ -1,4 +1,4 @@
-import { sounds, leads, botSettings, type Sound, type InsertSound, type Lead, type InsertLead, type BotSetting, type InsertBotSetting } from "@shared/schema";
+import { sounds, leads, botSettings, blockedCreators, type Sound, type InsertSound, type Lead, type InsertLead, type BotSetting, type InsertBotSetting, type BlockedCreator, type InsertBlockedCreator } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, gte, sql, count } from "drizzle-orm";
 
@@ -23,6 +23,11 @@ export interface IStorage {
   
   getSetting(key: string): Promise<string | undefined>;
   setSetting(key: string, value: string): Promise<BotSetting>;
+  
+  blockCreator(username: string, reason?: string): Promise<BlockedCreator>;
+  unblockCreator(username: string): Promise<boolean>;
+  getBlockedCreators(): Promise<BlockedCreator[]>;
+  isCreatorBlocked(username: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -182,6 +187,44 @@ export class DatabaseStorage implements IStorage {
         .returning();
       return created;
     }
+  }
+
+  async blockCreator(username: string, reason?: string): Promise<BlockedCreator> {
+    const cleanUsername = username.replace(/^@/, '').toLowerCase();
+    const [blocked] = await db
+      .insert(blockedCreators)
+      .values({ username: cleanUsername, reason })
+      .onConflictDoUpdate({
+        target: blockedCreators.username,
+        set: { reason, blockedAt: new Date() }
+      })
+      .returning();
+    return blocked;
+  }
+
+  async unblockCreator(username: string): Promise<boolean> {
+    const cleanUsername = username.replace(/^@/, '').toLowerCase();
+    const result = await db
+      .delete(blockedCreators)
+      .where(eq(blockedCreators.username, cleanUsername))
+      .returning();
+    return result.length > 0;
+  }
+
+  async getBlockedCreators(): Promise<BlockedCreator[]> {
+    return await db
+      .select()
+      .from(blockedCreators)
+      .orderBy(desc(blockedCreators.blockedAt));
+  }
+
+  async isCreatorBlocked(username: string): Promise<boolean> {
+    const cleanUsername = username.replace(/^@/, '').toLowerCase();
+    const [blocked] = await db
+      .select()
+      .from(blockedCreators)
+      .where(eq(blockedCreators.username, cleanUsername));
+    return !!blocked;
   }
 }
 

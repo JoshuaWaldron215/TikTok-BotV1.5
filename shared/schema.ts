@@ -44,6 +44,13 @@ export const botSettings = pgTable("bot_settings", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+export const blockedCreators = pgTable("blocked_creators", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  reason: text("reason"),
+  blockedAt: timestamp("blocked_at").notNull().defaultNow(),
+});
+
 export const insertSoundSchema = createInsertSchema(sounds).omit({
   id: true,
   createdAt: true,
@@ -59,9 +66,16 @@ export const insertBotSettingSchema = createInsertSchema(botSettings).omit({
   updatedAt: true,
 });
 
+export const insertBlockedCreatorSchema = createInsertSchema(blockedCreators).omit({
+  id: true,
+  blockedAt: true,
+});
+
 export type InsertSound = z.infer<typeof insertSoundSchema>;
 export type Sound = typeof sounds.$inferSelect;
 export type InsertLead = z.infer<typeof insertLeadSchema>;
 export type Lead = typeof leads.$inferSelect;
 export type InsertBotSetting = z.infer<typeof insertBotSettingSchema>;
 export type BotSetting = typeof botSettings.$inferSelect;
+export type InsertBlockedCreator = z.infer<typeof insertBlockedCreatorSchema>;
+export type BlockedCreator = typeof blockedCreators.$inferSelect;

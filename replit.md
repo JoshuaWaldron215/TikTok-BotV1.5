@@ -39,6 +39,7 @@ Preferred communication style: Simple, everyday language.
 - **sounds**: Stores TikTok sound URLs with extracted sound IDs, active status, and optional sound names
 - **leads**: Stores discovered creators with profile URLs, engagement metrics, and references to the source sound
 - **bot_settings**: Stores configuration like custom cron schedules
+- **blocked_creators**: Stores usernames of creators to exclude from lead suggestions
 
 ### Discord Commands
 
@@ -46,6 +47,11 @@ Preferred communication style: Simple, everyday language.
 - `!addsound <url>` - Add a TikTok sound to track and immediately scrape for creators
 - `!listsounds` - List all active tracked sounds
 - `!removesound <id or url>` - Deactivate a sound from tracking
+
+#### Filtering
+- `!block @username [reason]` - Block a creator from appearing in future leads
+- `!unblock @username` - Unblock a previously blocked creator
+- `!blocklist` - Show all blocked creators
 
 #### Analytics
 - `!stats` - Show daily/weekly lead generation metrics

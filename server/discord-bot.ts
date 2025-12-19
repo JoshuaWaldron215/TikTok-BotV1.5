@@ -23,7 +23,10 @@ function delay(ms: number): Promise<void> {
 
 async function getPostedCreators(): Promise<Set<string>> {
   const leads = await storage.getAllLeads();
-  return new Set(leads.map(lead => lead.username));
+  const blocked = await storage.getBlockedCreators();
+  const postedUsernames = leads.map(lead => lead.username);
+  const blockedUsernames = blocked.map(b => b.username);
+  return new Set([...postedUsernames, ...blockedUsernames]);
 }
 
 function createLeadEmbed(lead: QualifiedLead): EmbedBuilder {
@@ -403,6 +406,62 @@ async function handleSchedule(message: Message, args: string[]): Promise<void> {
   await message.reply(`Schedule updated to: \`${cronExpression}\`\nThe new schedule is now active.`);
 }
 
+async function handleBlock(message: Message, args: string[]): Promise<void> {
+  if (args.length === 0) {
+    await message.reply("Usage: `!block @username [reason]`\nExample: `!block @johndoe wrong demographic`");
+    return;
+  }
+
+  const username = args[0].replace(/^@/, '').toLowerCase();
+  const reason = args.slice(1).join(' ') || undefined;
+
+  try {
+    await storage.blockCreator(username, reason);
+    await message.reply(`Blocked @${username}. They will no longer appear in lead suggestions.${reason ? ` Reason: ${reason}` : ''}`);
+  } catch (error) {
+    console.error("Error blocking creator:", error);
+    await message.reply("Failed to block creator. Please try again.");
+  }
+}
+
+async function handleUnblock(message: Message, args: string[]): Promise<void> {
+  if (args.length === 0) {
+    await message.reply("Usage: `!unblock @username`\nExample: `!unblock @johndoe`");
+    return;
+  }
+
+  const username = args[0].replace(/^@/, '').toLowerCase();
+
+  const success = await storage.unblockCreator(username);
+  if (success) {
+    await message.reply(`Unblocked @${username}. They may appear in future lead suggestions.`);
+  } else {
+    await message.reply(`@${username} was not found in the block list.`);
+  }
+}
+
+async function handleBlocklist(message: Message): Promise<void> {
+  const blocked = await storage.getBlockedCreators();
+  
+  if (blocked.length === 0) {
+    await message.reply("No creators are currently blocked. Use `!block @username` to block someone.");
+    return;
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(0xFF6B6B)
+    .setTitle("Blocked Creators")
+    .setDescription(
+      blocked.map((b, index) => 
+        `**${index + 1}.** @${b.username}${b.reason ? ` - ${b.reason}` : ''}`
+      ).join("\n")
+    )
+    .setFooter({ text: `${blocked.length} creator(s) blocked` })
+    .setTimestamp();
+
+  await message.reply({ embeds: [embed] });
+}
+
 async function handleExport(message: Message, args: string[]): Promise<void> {
   const period = args[0]?.toLowerCase() || "all";
   let leads;
@@ -523,6 +582,15 @@ export async function startDiscordBot(): Promise<void> {
       case "export":
         await handleExport(message, args);
         break;
+      case "block":
+        await handleBlock(message, args);
+        break;
+      case "unblock":
+        await handleUnblock(message, args);
+        break;
+      case "blocklist":
+        await handleBlocklist(message);
+        break;
       case "help":
         const helpEmbed = new EmbedBuilder()
           .setColor(0x5865F2)
@@ -532,6 +600,10 @@ export async function startDiscordBot(): Promise<void> {
             { name: "!addsound <url>", value: "Add a TikTok sound to track and immediately scrape for creators", inline: false },
             { name: "!listsounds", value: "List all active sounds being tracked", inline: false },
             { name: "!removesound <id or url>", value: "Stop tracking a sound (marks as inactive)", inline: false },
+            { name: "Filtering", value: "---", inline: false },
+            { name: "!block @username [reason]", value: "Block a creator from appearing in future leads", inline: false },
+            { name: "!unblock @username", value: "Unblock a previously blocked creator", inline: false },
+            { name: "!blocklist", value: "Show all blocked creators", inline: false },
             { name: "Analytics", value: "---", inline: false },
             { name: "!stats", value: "Show daily/weekly lead generation metrics", inline: false },
             { name: "!topsounds", value: "Show best-performing sounds by lead count", inline: false },
