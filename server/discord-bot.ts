@@ -148,7 +148,7 @@ async function processSoundUrl(soundUrl: string, message?: Message): Promise<{ s
 
   if (leadsToPost.length === 0) {
     const action = isRescrape ? "Re-scraped" : "Sound added";
-    return { success: true, message: `${action}! Found ${videos.length} videos but none qualified (need <200K followers, >=25K views, >=3% engagement, posted within 30 days).` };
+    return { success: true, message: `${action}! Found ${videos.length} videos but none qualified (need <200K followers, >=25K views, >=3% engagement, posted within 14 days).` };
   }
 
   const postedCount = await postLeadsToDiscord(leadsToPost, sound.id);

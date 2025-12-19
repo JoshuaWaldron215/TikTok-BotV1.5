@@ -47,7 +47,7 @@ export interface QualifiedLead {
   soundUrl: string;
 }
 
-const MAX_VIDEO_AGE_MS = 30 * 24 * 60 * 60 * 1000;  // 30 days - was 7 days
+const MAX_VIDEO_AGE_MS = 14 * 24 * 60 * 60 * 1000;  // 14 days
 const MAX_FOLLOWERS = 200000;    // Was 150k - loosened to find more leads
 const MIN_VIEWS = 25000;          // Was 100k - lowered significantly
 const MIN_ENGAGEMENT_RATE = 3;    // Was 8% - more realistic for TikTok
