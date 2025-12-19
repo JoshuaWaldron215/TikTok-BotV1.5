@@ -595,6 +595,10 @@ export async function startDiscordBot(): Promise<void> {
       case "blocklist":
         await handleBlocklist(message);
         break;
+      case "run":
+        await message.reply("Starting manual scrape of all sounds... This may take a few minutes.");
+        runAutoScrape();
+        break;
       case "help":
         const helpEmbed = new EmbedBuilder()
           .setColor(0x5865F2)
@@ -613,6 +617,7 @@ export async function startDiscordBot(): Promise<void> {
             { name: "!topsounds", value: "Show best-performing sounds by lead count", inline: false },
             { name: "!export [day|week|month|all]", value: "Export lead history", inline: false },
             { name: "Configuration", value: "---", inline: false },
+            { name: "!run", value: "Manually trigger a scrape of all sounds right now", inline: false },
             { name: "!schedule [cron]", value: "View or set the auto-scrape schedule", inline: false },
             { name: "!help", value: "Show this help message", inline: false },
           )
