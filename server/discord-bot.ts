@@ -10,6 +10,7 @@ import {
 } from "./apify";
 
 const MAX_LEADS_PER_SOUND = 2;  // Top 2 leads per sound for variety
+const MAX_LEADS_PER_RUN = 10;   // Hard cap on total leads posted per run
 const DELAY_BETWEEN_POSTS_MS = 1000;
 const HIGH_PRIORITY_THRESHOLD = 15;
 
@@ -211,9 +212,9 @@ async function runAutoScrape(): Promise<void> {
     }
   }
 
-  // All leads already limited to top 2 per sound, just sort for posting order
+  // Sort by engagement and apply hard global cap
   allQualifiedLeads.sort((a, b) => b.engagementRate - a.engagementRate);
-  const leadsToPost = allQualifiedLeads;
+  const leadsToPost = allQualifiedLeads.slice(0, MAX_LEADS_PER_RUN);
 
   if (leadsToPost.length === 0) {
     await channel.send("Auto-scrape complete. No new qualified leads found.");
