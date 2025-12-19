@@ -91,8 +91,8 @@ export async function scrapeVideosBySound(soundUrl: string): Promise<TikTokVideo
 
   try {
     const run = await client.actor("clockworks/tiktok-sound-scraper").call({
-      soundUrls: [soundUrl],
-      maxVideos: 50,
+      musics: [soundUrl],
+      resultsPerPage: 50,
     });
 
     const { items } = await client.dataset(run.defaultDatasetId).listItems();
