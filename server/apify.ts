@@ -49,6 +49,7 @@ export interface QualifiedLead {
 
 const MAX_VIDEO_AGE_MS = 16 * 24 * 60 * 60 * 1000;  // 16 days
 const MAX_FOLLOWERS = 200000;    // Was 150k - loosened to find more leads
+const MIN_FOLLOWERS = 900;        // Minimum followers - filter out very small accounts
 const MIN_VIEWS = 25000;          // Was 100k - lowered significantly
 const MIN_ENGAGEMENT_RATE = 4;    // Minimum 4% engagement
 
@@ -178,6 +179,10 @@ export function filterAndRankLeads(
     }
 
     if (followerCount >= MAX_FOLLOWERS) {
+      continue;
+    }
+
+    if (followerCount < MIN_FOLLOWERS) {
       continue;
     }
 
