@@ -10,7 +10,7 @@ import {
 } from "./apify";
 
 const MAX_LEADS_PER_SOUND = 2;  // Top 2 leads per sound for variety
-const MAX_LEADS_PER_RUN = 10;   // Hard cap on total leads posted per run
+const MAX_LEADS_PER_RUN = 12;   // Hard cap on total leads posted per run
 const DELAY_BETWEEN_POSTS_MS = 1000;
 const HIGH_PRIORITY_THRESHOLD = 15;
 
