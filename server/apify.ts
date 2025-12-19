@@ -52,6 +52,42 @@ const MAX_FOLLOWERS = 200000;    // Was 150k - loosened to find more leads
 const MIN_VIEWS = 25000;          // Was 100k - lowered significantly
 const MIN_ENGAGEMENT_RATE = 3;    // Was 8% - more realistic for TikTok
 
+// Male-coded bio keywords - skip if any match
+const MALE_BIO_KEYWORDS = [
+  'he/him', 'he / him',
+  'dad', 'father', 'husband', 
+  'boy', 'bro', 'king', 'alpha',
+  'mens', 'guy', 'male'
+];
+
+// Male-coded username patterns - skip if username contains
+const MALE_USERNAME_PATTERNS = [
+  'dad', 'bro', 'king', 'mr', 'sir', 'man', 'guy', 'boy', 'male'
+];
+
+function hasMaleKeywords(bio: string | undefined, nickname: string | undefined): boolean {
+  const bioLower = (bio || '').toLowerCase();
+  const nicknameLower = (nickname || '').toLowerCase();
+  const combined = bioLower + ' ' + nicknameLower;
+  
+  for (const keyword of MALE_BIO_KEYWORDS) {
+    if (combined.includes(keyword)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasMaleUsernamePattern(username: string): boolean {
+  const usernameLower = username.toLowerCase();
+  for (const pattern of MALE_USERNAME_PATTERNS) {
+    if (usernameLower.includes(pattern)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function extractSoundIdFromUrl(url: string): string | null {
   // Remove query parameters first
   const cleanUrl = url.split('?')[0];
@@ -124,8 +160,20 @@ export function filterAndRankLeads(
     const videoLikes = video.diggCount || 0;
     const engagementRate = videoViews > 0 ? (videoLikes / videoViews) * 100 : 0;
     const username = video.authorMeta?.name || "";
+    const bio = video.authorMeta?.signature;
+    const nickname = video.authorMeta?.nickName;
 
     if (postedCreators.has(username)) {
+      continue;
+    }
+
+    // Skip male-coded usernames
+    if (hasMaleUsernamePattern(username)) {
+      continue;
+    }
+
+    // Skip male-coded bios/nicknames
+    if (hasMaleKeywords(bio, nickname)) {
       continue;
     }
 
