@@ -6,13 +6,42 @@ import {
   scrapeVideosBySound, 
   filterAndRankLeads,
   formatNumber,
-  type QualifiedLead 
+  DEFAULT_FILTERS,
+  type QualifiedLead,
+  type FilterSettings
 } from "./apify";
 
 const MAX_LEADS_PER_SOUND = 2;  // Top 2 leads per sound for variety
 const MAX_LEADS_PER_RUN = 12;   // Hard cap on total leads posted per run
 const DELAY_BETWEEN_POSTS_MS = 1000;
-const HIGH_PRIORITY_THRESHOLD = 15;
+
+// Filter setting keys for database storage
+const FILTER_KEYS = {
+  maxVideoAgeDays: "filter_maxVideoAgeDays",
+  maxFollowers: "filter_maxFollowers", 
+  minFollowers: "filter_minFollowers",
+  minViews: "filter_minViews",
+  minEngagement: "filter_minEngagement",
+  highPriorityThreshold: "filter_highPriorityThreshold",
+};
+
+async function getFilterSettings(): Promise<FilterSettings> {
+  const settings: FilterSettings = { ...DEFAULT_FILTERS };
+  
+  for (const [key, dbKey] of Object.entries(FILTER_KEYS)) {
+    const value = await storage.getSetting(dbKey);
+    if (value !== undefined) {
+      (settings as any)[key] = parseFloat(value);
+    }
+  }
+  
+  return settings;
+}
+
+async function getHighPriorityThreshold(): Promise<number> {
+  const value = await storage.getSetting(FILTER_KEYS.highPriorityThreshold);
+  return value ? parseFloat(value) : DEFAULT_FILTERS.highPriorityThreshold;
+}
 
 let discordClient: Client | null = null;
 let leadsChannelId: string | null = null;
@@ -30,8 +59,8 @@ async function getPostedCreators(): Promise<Set<string>> {
   return new Set([...postedUsernames, ...blockedUsernames]);
 }
 
-function createLeadEmbed(lead: QualifiedLead): EmbedBuilder {
-  const isHighPriority = lead.engagementRate >= HIGH_PRIORITY_THRESHOLD;
+function createLeadEmbed(lead: QualifiedLead, highPriorityThreshold: number): EmbedBuilder {
+  const isHighPriority = lead.engagementRate >= highPriorityThreshold;
   const color = isHighPriority ? 0xFFD700 : 0x00D4AA;
   
   const embed = new EmbedBuilder()
@@ -50,7 +79,7 @@ function createLeadEmbed(lead: QualifiedLead): EmbedBuilder {
     .setTimestamp();
 
   if (isHighPriority) {
-    embed.setDescription("This creator has exceptional engagement (>15%) - consider prioritizing outreach!");
+    embed.setDescription(`This creator has exceptional engagement (>${highPriorityThreshold}%) - consider prioritizing outreach!`);
   }
 
   return embed;
@@ -68,11 +97,12 @@ async function postLeadsToDiscord(leads: QualifiedLead[], soundId: number): Prom
     return 0;
   }
 
+  const highPriorityThreshold = await getHighPriorityThreshold();
   let postedCount = 0;
 
   for (const lead of leads) {
     try {
-      const embed = createLeadEmbed(lead);
+      const embed = createLeadEmbed(lead, highPriorityThreshold);
       await channel.send({ embeds: [embed] });
       
       await storage.addLead({
@@ -147,12 +177,13 @@ async function processSoundUrl(soundUrl: string, message?: Message): Promise<{ s
     }
   }
 
-  const qualifiedLeads = filterAndRankLeads(videos, soundName, soundUrl, postedCreators);
+  const filters = await getFilterSettings();
+  const qualifiedLeads = filterAndRankLeads(videos, soundName, soundUrl, postedCreators, filters);
   const leadsToPost = qualifiedLeads.slice(0, MAX_LEADS_PER_RUN);
 
   if (leadsToPost.length === 0) {
     const action = isRescrape ? "Re-scraped" : "Sound added";
-    return { success: true, message: `${action}! Found ${videos.length} videos but none qualified (need <200K followers, >=25K views, >=4% engagement, posted within 16 days).` };
+    return { success: true, message: `${action}! Found ${videos.length} videos but none qualified (need <${formatNumber(filters.maxFollowers)} followers, >=${formatNumber(filters.minViews)} views, >=${filters.minEngagement}% engagement, posted within ${filters.maxVideoAgeDays} days).` };
   }
 
   const postedCount = await postLeadsToDiscord(leadsToPost, sound.id);
@@ -190,11 +221,13 @@ async function runAutoScrape(): Promise<void> {
   const allQualifiedLeads: Array<QualifiedLead & { dbSoundId: number }> = [];
   const postedCreators = await getPostedCreators();
 
+  const filters = await getFilterSettings();
+
   for (const sound of activeSounds) {
     try {
       const videos = await scrapeVideosBySound(sound.soundUrl);
       const soundName = sound.soundName || videos[0]?.musicMeta?.musicName || "Unknown Sound";
-      const qualifiedLeads = filterAndRankLeads(videos, soundName, sound.soundUrl, postedCreators);
+      const qualifiedLeads = filterAndRankLeads(videos, soundName, sound.soundUrl, postedCreators, filters);
       
       // Take top 2 leads per sound for variety across sounds
       let soundLeadCount = 0;
@@ -221,10 +254,11 @@ async function runAutoScrape(): Promise<void> {
     return;
   }
 
+  const highPriorityThreshold = await getHighPriorityThreshold();
   let postedCount = 0;
   for (const lead of leadsToPost) {
     try {
-      const embed = createLeadEmbed(lead);
+      const embed = createLeadEmbed(lead, highPriorityThreshold);
       await channel.send({ embeds: [embed] });
       
       await storage.addLead({
@@ -328,9 +362,10 @@ async function handleStats(message: Message): Promise<void> {
   const weeklyLeads = await storage.getLeadsSince(oneWeekAgo);
   
   const activeSounds = await storage.getActiveSounds();
+  const highPriorityThreshold = await getHighPriorityThreshold();
   
-  const highPriorityDaily = dailyLeads.filter(l => parseFloat(l.engagementRate || "0") >= HIGH_PRIORITY_THRESHOLD);
-  const highPriorityWeekly = weeklyLeads.filter(l => parseFloat(l.engagementRate || "0") >= HIGH_PRIORITY_THRESHOLD);
+  const highPriorityDaily = dailyLeads.filter(l => parseFloat(l.engagementRate || "0") >= highPriorityThreshold);
+  const highPriorityWeekly = weeklyLeads.filter(l => parseFloat(l.engagementRate || "0") >= highPriorityThreshold);
   
   const avgEngagementWeekly = weeklyLeads.length > 0 
     ? weeklyLeads.reduce((sum, l) => sum + parseFloat(l.engagementRate || "0"), 0) / weeklyLeads.length 
@@ -521,6 +556,88 @@ async function handleExport(message: Message, args: string[]): Promise<void> {
   }
 }
 
+async function handleSetFilter(message: Message, args: string[]): Promise<void> {
+  if (args.length < 2) {
+    await message.reply(
+      `**Usage:** \`!setfilter <name> <value>\`\n\n` +
+      `**Available filters:**\n` +
+      `- \`minFollowers\` - Minimum follower count (default: 900)\n` +
+      `- \`maxFollowers\` - Maximum follower count (default: 200000)\n` +
+      `- \`minViews\` - Minimum video views (default: 25000)\n` +
+      `- \`minEngagement\` - Minimum engagement % (default: 4)\n` +
+      `- \`maxVideoAgeDays\` - Max video age in days (default: 16)\n` +
+      `- \`highPriorityThreshold\` - Engagement % for gold highlight (default: 15)\n\n` +
+      `**Examples:**\n` +
+      `\`!setfilter minFollowers 1000\`\n` +
+      `\`!setfilter minViews 50000\`\n` +
+      `\`!setfilter minEngagement 5\``
+    );
+    return;
+  }
+
+  const filterName = args[0].toLowerCase();
+  const value = parseFloat(args[1]);
+
+  if (isNaN(value)) {
+    await message.reply("Please provide a valid number for the filter value.");
+    return;
+  }
+
+  const filterKeyMap: Record<string, string> = {
+    minfollowers: FILTER_KEYS.minFollowers,
+    maxfollowers: FILTER_KEYS.maxFollowers,
+    minviews: FILTER_KEYS.minViews,
+    minengagement: FILTER_KEYS.minEngagement,
+    maxvideoagedays: FILTER_KEYS.maxVideoAgeDays,
+    highprioritythreshold: FILTER_KEYS.highPriorityThreshold,
+  };
+
+  const dbKey = filterKeyMap[filterName];
+  if (!dbKey) {
+    await message.reply(`Unknown filter: \`${filterName}\`. Use \`!setfilter\` to see available filters.`);
+    return;
+  }
+
+  await storage.setSetting(dbKey, value.toString());
+  await message.reply(`Filter \`${filterName}\` set to \`${value}\`. Changes take effect on next scrape.`);
+}
+
+async function handleViewFilters(message: Message): Promise<void> {
+  const filters = await getFilterSettings();
+  
+  const embed = new EmbedBuilder()
+    .setColor(0x5865F2)
+    .setTitle("Current Filter Settings")
+    .addFields(
+      { name: "Min Followers", value: formatNumber(filters.minFollowers), inline: true },
+      { name: "Max Followers", value: formatNumber(filters.maxFollowers), inline: true },
+      { name: "Min Views", value: formatNumber(filters.minViews), inline: true },
+      { name: "Min Engagement", value: `${filters.minEngagement}%`, inline: true },
+      { name: "Max Video Age", value: `${filters.maxVideoAgeDays} days`, inline: true },
+      { name: "High Priority", value: `${filters.highPriorityThreshold}%+`, inline: true },
+    )
+    .setDescription("Use `!setfilter <name> <value>` to change a filter.\nUse `!resetfilters` to restore defaults.")
+    .setTimestamp();
+
+  await message.reply({ embeds: [embed] });
+}
+
+async function handleResetFilters(message: Message): Promise<void> {
+  for (const dbKey of Object.values(FILTER_KEYS)) {
+    await storage.setSetting(dbKey, "");
+  }
+  
+  // Re-set with defaults
+  await storage.setSetting(FILTER_KEYS.minFollowers, DEFAULT_FILTERS.minFollowers.toString());
+  await storage.setSetting(FILTER_KEYS.maxFollowers, DEFAULT_FILTERS.maxFollowers.toString());
+  await storage.setSetting(FILTER_KEYS.minViews, DEFAULT_FILTERS.minViews.toString());
+  await storage.setSetting(FILTER_KEYS.minEngagement, DEFAULT_FILTERS.minEngagement.toString());
+  await storage.setSetting(FILTER_KEYS.maxVideoAgeDays, DEFAULT_FILTERS.maxVideoAgeDays.toString());
+  await storage.setSetting(FILTER_KEYS.highPriorityThreshold, DEFAULT_FILTERS.highPriorityThreshold.toString());
+
+  await message.reply("All filters have been reset to defaults.");
+}
+
 export async function startDiscordBot(): Promise<void> {
   const token = process.env.DISCORD_BOT_TOKEN;
   const channelId = process.env.DISCORD_CHANNEL_ID;
@@ -596,6 +713,16 @@ export async function startDiscordBot(): Promise<void> {
       case "blocklist":
         await handleBlocklist(message);
         break;
+      case "setfilter":
+        await handleSetFilter(message, args);
+        break;
+      case "filters":
+      case "viewfilters":
+        await handleViewFilters(message);
+        break;
+      case "resetfilters":
+        await handleResetFilters(message);
+        break;
       case "run":
         await message.reply("Starting manual scrape of all sounds... This may take a few minutes.");
         runAutoScrape();
@@ -610,6 +737,9 @@ export async function startDiscordBot(): Promise<void> {
             { name: "!listsounds", value: "List all active sounds being tracked", inline: false },
             { name: "!removesound <id or url>", value: "Stop tracking a sound (marks as inactive)", inline: false },
             { name: "Filtering", value: "---", inline: false },
+            { name: "!setfilter <name> <value>", value: "Change a filter (minFollowers, maxFollowers, minViews, minEngagement, maxVideoAgeDays, highPriorityThreshold)", inline: false },
+            { name: "!filters", value: "View current filter settings", inline: false },
+            { name: "!resetfilters", value: "Reset all filters to defaults", inline: false },
             { name: "!block @username [reason]", value: "Block a creator from appearing in future leads", inline: false },
             { name: "!unblock @username", value: "Unblock a previously blocked creator", inline: false },
             { name: "!blocklist", value: "Show all blocked creators", inline: false },
@@ -622,7 +752,7 @@ export async function startDiscordBot(): Promise<void> {
             { name: "!schedule [cron]", value: "View or set the auto-scrape schedule", inline: false },
             { name: "!help", value: "Show this help message", inline: false },
           )
-          .setFooter({ text: "High-priority leads (>15% engagement) are highlighted in gold" });
+          .setFooter({ text: "Use !filters to see current thresholds" });
         await message.reply({ embeds: [helpEmbed] });
         break;
     }

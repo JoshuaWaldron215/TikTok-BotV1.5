@@ -47,11 +47,24 @@ export interface QualifiedLead {
   soundUrl: string;
 }
 
-const MAX_VIDEO_AGE_MS = 16 * 24 * 60 * 60 * 1000;  // 16 days
-const MAX_FOLLOWERS = 200000;    // Was 150k - loosened to find more leads
-const MIN_FOLLOWERS = 900;        // Minimum followers - filter out very small accounts
-const MIN_VIEWS = 25000;          // Was 100k - lowered significantly
-const MIN_ENGAGEMENT_RATE = 4;    // Minimum 4% engagement
+// Default filter values (can be overridden via Discord commands)
+export const DEFAULT_FILTERS = {
+  maxVideoAgeDays: 16,
+  maxFollowers: 200000,
+  minFollowers: 900,
+  minViews: 25000,
+  minEngagement: 4,
+  highPriorityThreshold: 15,
+};
+
+export interface FilterSettings {
+  maxVideoAgeDays: number;
+  maxFollowers: number;
+  minFollowers: number;
+  minViews: number;
+  minEngagement: number;
+  highPriorityThreshold: number;
+}
 
 // Male-coded bio keywords - skip if any match
 const MALE_BIO_KEYWORDS = [
@@ -144,9 +157,11 @@ export function filterAndRankLeads(
   videos: TikTokVideo[],
   soundName: string,
   soundUrl: string,
-  postedCreators: Set<string>
+  postedCreators: Set<string>,
+  filters: FilterSettings = DEFAULT_FILTERS
 ): QualifiedLead[] {
-  const maxAgeDate = Date.now() - MAX_VIDEO_AGE_MS;
+  const maxAgeMs = filters.maxVideoAgeDays * 24 * 60 * 60 * 1000;
+  const maxAgeDate = Date.now() - maxAgeMs;
   const qualifiedLeads: QualifiedLead[] = [];
 
   for (const video of videos) {
@@ -178,19 +193,19 @@ export function filterAndRankLeads(
       continue;
     }
 
-    if (followerCount >= MAX_FOLLOWERS) {
+    if (followerCount >= filters.maxFollowers) {
       continue;
     }
 
-    if (followerCount < MIN_FOLLOWERS) {
+    if (followerCount < filters.minFollowers) {
       continue;
     }
 
-    if (videoViews < MIN_VIEWS) {
+    if (videoViews < filters.minViews) {
       continue;
     }
 
-    if (engagementRate < MIN_ENGAGEMENT_RATE) {
+    if (engagementRate < filters.minEngagement) {
       continue;
     }
 
