@@ -1,0 +1,71 @@
+(node:15) DeprecationWarning: The ready event has been renamed to clientReady to distinguish it from the gateway READY event and will only emit under that name in v15. Please use clientReady instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+  position: '48',
+  internalPosition: undefined,
+      throw er; // Unhandled 'error' event
+  internalQuery: undefined,
+  where: undefined,
+  schema: undefined,
+      ^
+  table: undefined,
+  column: undefined,
+  dataType: undefined,
+error: relation "bot_settings" does not exist
+node:events:496
+  constraint: undefined,
+    at /app/dist/index.cjs:64:13326
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async /app/dist/index.cjs:70:98109
+    at async pf.getSetting (/app/dist/index.cjs:70:103015)
+    at async Client.<anonymous> (/app/dist/index.cjs:98:2888)
+Emitted 'error' event on Client instance at:
+    at emitUnhandledRejectionOrErr (node:events:401:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:84:21) {
+  length: 111,
+  severity: 'ERROR',
+  code: '42P01',
+  detail: undefined,
+  hint: undefined,
+Node.js v20.18.1
+  line: '1449',
+  routine: 'parserOpenTable'
+}
+  file: 'parse_relation.c',
+npm warn config production Use `--omit=dev` instead.
+> rest-express@1.0.0 start
+> NODE_ENV=production node dist/index.cjs
+11:47:13 PM [express] serving on port 8080
+Discord bot logged in as TikTok Lead Bot#7763
+(node:15) DeprecationWarning: The ready event has been renamed to clientReady to distinguish it from the gateway READY event and will only emit under that name in v15. Please use clientReady instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+  position: '48',
+  internalPosition: undefined,
+  internalQuery: undefined,
+node:events:496
+      throw er; // Unhandled 'error' event
+  where: undefined,
+  schema: undefined,
+      ^
+  table: undefined,
+error: relation "bot_settings" does not exist
+  column: undefined,
+    at /app/dist/index.cjs:64:13326
+  dataType: undefined,
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+  constraint: undefined,
+    at async /app/dist/index.cjs:70:98109
+    at async pf.getSetting (/app/dist/index.cjs:70:103015)
+    at async Client.<anonymous> (/app/dist/index.cjs:98:2888)
+Emitted 'error' event on Client instance at:
+    at emitUnhandledRejectionOrErr (node:events:401:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:84:21) {
+  length: 111,
+  severity: 'ERROR',
+  code: '42P01',
+  detail: undefined,
+  hint: undefined,
+  file: 'parse_relation.c',
+  line: '1449',
+  routine: 'parserOpenTable'
+}
+Node.js v20.18.1
